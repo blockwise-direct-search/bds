@@ -27,8 +27,15 @@ o.grad_tol=.01;o.lipschitz_constant=realmin;
 for consistency=[false,true]
  o.use_gradient_reference_consistency=consistency;o.grad_window_size=2-consistency;
  [~,~,flag,out]=bds(@missing_samples,0,o);
- assert(flag==5&&out.funcCount==9);
- assert(isequal(out.grad_iter,[1,3,4])&&isequal(out.grad_hist,[0,0,0]));
+ % Visit 3 follows two shrinks since visit 1. With consistency enabled,
+ % visit 4 fixes the reference and only visit 5 can fill the window.
+ if consistency
+     assert(flag == 5 && out.funcCount == 11);
+     assert(isequal(out.grad_iter, [1, 3, 4, 5]) && isequal(out.grad_hist, zeros(1, 4)));
+ else
+     assert(flag == 5 && out.funcCount == 9);
+     assert(isequal(out.grad_iter, [1, 3, 4]) && isequal(out.grad_hist, zeros(1, 3)));
+ end
 end
 % Function history includes the completed visit with accepted acceleration.
 o.use_estimated_gradient_stop=false;o.use_function_value_stop=true;o.func_window_size=2;

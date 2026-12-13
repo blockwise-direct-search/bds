@@ -1,11 +1,9 @@
 function verify_bds(parameters)
 % This function compares production BDS with its pre-acceleration NORMA baseline, verifying whether
-% they produce consistent results on S2MPJ problems when all three acceleration mechanisms
-% in production BDS are disabled.
+% they produce consistent results on S2MPJ problems with search acceleration disabled.
 %
 % where
-% - `Algorithm` is the name of the algorithm to test, including "cbds", "pbds", "ds", "rbds",
-%   and "pads".
+% - `Algorithm` is the name of the algorithm to test: "cbds", "pbds", "ds", or "rbds".
 %   If it is not provided, then the default algorithm of BDS is used.
 % - `problem_names` are the names of the problems to test.
 % - `n_runs` is the index of the first random run in iseqiv.m. Default is 1.
@@ -53,7 +51,7 @@ try
     setup
     cd(path_verify_bds);
 
-    solvers = {@run_bds_without_acceleration, "bds_norma"};
+    solvers = {@run_bds_without_acceleration, @run_norma};
 
     % Get list of problems
     if isfield(parameters, "ptype")
@@ -193,6 +191,17 @@ cd(old_dir);
 if ~isempty(exception)  % Rethrow any exception caught above.
     rethrow(exception);
 end
+
+end
+
+function [xopt, fopt, exitflag, output] = run_norma(fun, x0, options)
+
+% Match the production visit schedule without changing the NORMA defaults.
+options = frozen_rbds_options(options);
+if isfield(options, 'Algorithm') && strcmpi(options.Algorithm, 'pbds')
+    options.permuting_period = 1;
+end
+[xopt, fopt, exitflag, output] = bds_norma(fun, x0, options);
 
 end
 

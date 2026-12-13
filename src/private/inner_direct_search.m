@@ -96,7 +96,7 @@ for j = 1 : num_directions
     % polling.
     % 2. In estimated gradient computation: as a condition to determine whether to use this
     % direction in the gradient estimation.
-    sufficient_decrease = (fnew + reduction_factor(1) * forcing_function(alpha) / 2 < fbase) || ...
+    sufficient_decrease = (fnew + reduction_factor(1) * forcing_function(alpha) < fbase) || ...
         (isnan(fbase) && ~isnan(fnew));
 
     % In the opportunistic case, if the current iteration achieves sufficient decrease,

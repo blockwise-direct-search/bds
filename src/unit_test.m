@@ -82,7 +82,7 @@ options = set_options(struct('use_function_value_stop', true, ...
     'lipschitz_constant', 1e-6, 'grad_tol', 1e-2), 2, zeros(2, 1));
 state = struct('function_window', [1, 1], 'function_reference', 1, ...
     'gradient_window', nan(1, 1), 'gradient_reference', nan, ...
-    'previous_gradient', [], 'previous_point', []);
+    'previous_gradient', [], 'previous_point', [], 'previous_steps', []);
 [~, flag, ~] = check_additional_termination(state, [0; 0], 1, [], [], eye(2), options, true, false);
 verifyEqual(testcase, flag, 4);
 % A single-entry function window remains supported by the software.
@@ -110,6 +110,78 @@ d = basis' * g;
 values = reshape([h .* d, -h .* d]', [], 1);
 [~, ~, actual] = check_additional_termination(state, [0; 0], 0, values, h, basis, options, false, true);
 verifyEqual(testcase, actual, g, 'AbsTol', 1e-14);
+end
+
+function gradient_reference_test(testcase)
+% Only the last available estimate can supply the comparison steps.
+options = set_options(struct('use_estimated_gradient_stop', true, ...
+    'use_gradient_reference_consistency', true, 'lipschitz_constant', realmin, ...
+    'shrink', 0.25, 'grad_reference_finite_difference_error_tol', 1/120), 2, zeros(2, 1));
+initial = struct('gradient_reference', nan, 'gradient_window', nan, ...
+    'previous_gradient', [], 'previous_point', [], 'previous_steps', []);
+x = zeros(2, 1);
+values = ones(4, 1);
+h = [1; 2];
+[first, flag, grad] = check_additional_termination( ...
+    initial, x, 1, values, h, eye(2), options, false, true);
+verifyEmpty(testcase, flag);
+verifyEqual(testcase, grad, x);
+verifyTrue(testcase, isnan(first.gradient_reference));
+verifyEqual(testcase, first.previous_steps, h);
+
+% A missing estimate leaves the last usable data intact. Two shrinks,
+% one mismatched pair, and a one-ulp difference all fail the step test.
+[missing, ~, grad] = check_additional_termination( ...
+    first, x, 1, [inf; values(2:end)], h/4, eye(2), options, false, true);
+verifyEmpty(testcase, grad);
+verifyTrue(testcase, isequaln(missing, first));
+for steps = [h/16, [1/16; 1/2], [1/4; 1/2 + eps(1/2)]]
+    [state, flag, grad] = check_additional_termination( ...
+        first, x, 1, values, steps, eye(2), options, false, true);
+    verifyEmpty(testcase, flag);
+    verifyEqual(testcase, grad, x);
+    verifyTrue(testcase, isnan(state.gradient_reference));
+    verifyEqual(testcase, state.previous_steps, steps);
+    [state, ~, ~] = check_additional_termination( ...
+        state, x, 1, values, steps/4, eye(2), options, false, true);
+    verifyTrue(testcase, isfinite(state.gradient_reference) && isnan(state.gradient_window));
+    reference = state.gradient_reference;
+    [state, flag, ~] = check_additional_termination( ...
+        state, x, 1, values, h, eye(2), options, false, true);
+    verifyEqual(testcase, state.gradient_reference, reference);
+    verifyEqual(testcase, flag, 5);
+end
+
+% The raw tolerance is exactly 1/8. Equality passes; a larger difference
+% or a changed base point replaces the whole comparison record.
+verifyEqual(testcase, options.grad_reference_raw_tol, 1/8);
+values = [1/16; 0; 0; 0];
+[state, ~, ~] = check_additional_termination( ...
+    first, x, 1, values, h/4, eye(2), options, false, true);
+verifyEqual(testcase, state.gradient_reference, 1/8);
+for point = [x, h]
+    values(1) = 1/16 + eps(1/16) * isequal(point, x);
+    [state, ~, grad] = check_additional_termination( ...
+        first, point, 1, values, h/4, eye(2), options, false, true);
+    verifyTrue(testcase, isnan(state.gradient_reference));
+    verifyEqual(testcase, state.previous_point, point);
+    verifyEqual(testcase, state.previous_gradient, grad);
+    verifyEqual(testcase, state.previous_steps, h/4);
+end
+
+% For a scalar zero gradient and unit step, the error is exactly 1e-3.
+% Equality fails the strict error test even when the estimates agree.
+options.lipschitz_constant = 6e-3;
+first.previous_gradient = 0;
+first.previous_point = 0;
+first.previous_steps = 4;
+[state, ~, ~] = check_additional_termination( ...
+    first, 0, 1, [1; 1], 1, 1, options, false, true);
+verifyTrue(testcase, isnan(state.gradient_reference));
+verifyEqual(testcase, state.previous_steps, 1);
+[state, ~, ~] = check_additional_termination( ...
+    state, 0, 1, [1; 1], 1/4, 1, options, false, true);
+verifyEqual(testcase, state.gradient_reference, 1e-3/16);
 end
 
 function cycling_test(testcase)

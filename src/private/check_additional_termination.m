@@ -41,10 +41,10 @@ function [state, exitflag, grad] = check_additional_termination( ...
 % This is a leading-order calibration for reconstructed gradients, not an
 % exact error identity. With theta=0.5 and the default tolerance 1/30, the
 % resulting grad_reference_raw_tol is 0.1.
-% The calibration assumes that corresponding paired steps shrink by the same
-% factor. Repeated visits and unavailable estimates can produce other ratios.
-% In such cases it remains a heuristic consistency check, not an exact estimate
-% of the error of either reconstructed gradient.
+% Require one shrink for every direction pair since the preceding available
+% estimate. Repeated visits or missing samples can give other step ratios.
+% A common factor passes through the same transposed solve for any basis;
+% even then the calibration is only a leading-order approximation.
 
 exitflag = [];
 grad = [];
@@ -73,14 +73,19 @@ if check_gradient
         if isnan(state.gradient_reference)
             consistent = ~options.use_gradient_reference_consistency ...
                 || (~isempty(state.previous_gradient) && isequal(x, state.previous_point) ...
+                && isequal(steps, options.shrink * state.previous_steps) ...
                 && norm(grad - state.previous_gradient) ...
                 / max([1, norm(grad), norm(state.previous_gradient)]) ...
                 <= options.grad_reference_raw_tol);
             if consistent && error_estimate < max(1e-3, 1e-1 * norm(grad))
                 state.gradient_reference = estimate;
             else
+                % Keep the most recent available estimate, even if it failed
+                % a reference check. The caller supplies positive finite steps
+                % in direction-pair order, before updating the block steps.
                 state.previous_gradient = grad;
                 state.previous_point = x;
+                state.previous_steps = steps;
             end
         else
             % The reference is fixed; only subsequent available estimates enter

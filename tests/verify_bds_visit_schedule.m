@@ -50,6 +50,57 @@ expected=[0,1,1,2,3,5,9,17;0,0,1,2,3,5,9,17];
 assert(isequal(r.points(:,1:size(expected,2)),expected));
 assert(isequal(r.out.blocks_hist(1:3),[1,2,1]));
 count=count+1;
+% Both random schedules contain a repeated block. Only the first has
+% unequal shrink ratios between the first two available estimates.
+o = struct('Algorithm', 'rbds', 'alpha_init', 1, 'StepTolerance', 0, ...
+    'MaxFunctionEvaluations', 40, 'use_estimated_gradient_stop', true, ...
+    'use_function_value_stop', false, 'use_search_acceleration', false, ...
+    'lipschitz_constant', realmin, 'grad_window_size', 1, ...
+    'output_block_hist', true, 'output_grad_hist', true, 'output_xhist', true);
+for seed = [214, 103]
+    o.seed = seed;
+    if seed == 214
+        expected_blocks = [1, 2, 1, 1, 2, 1, 2, 1, 2];
+        visits = 4;
+    else
+        expected_blocks = [1, 1, 2, 2, 1, 1, 2];
+        visits = 3;
+    end
+    r = run(solver, @(x) 1, zeros(2, 1), o);
+    assert(r.flag == 5 && isequal(r.out.blocks_hist, expected_blocks));
+    assert(isequal(r.out.grad_iter, 1:visits) && isequal(r.out.grad_hist, zeros(2, visits)));
+    assert(r.out.funcCount == 1 + 2 * numel(expected_blocks) && isequal(r.out.xhist, r.points));
+    o.use_estimated_gradient_stop = false;
+    o.MaxFunctionEvaluations = r.out.funcCount;
+    history = run(solver, @(x) 1, zeros(2, 1), o);
+    assert(history.flag == 1 && isequal(history.points, r.points));
+    assert(isequal(history.out.grad_hist, r.out.grad_hist));
+    o.MaxFunctionEvaluations = 40;
+    o.use_estimated_gradient_stop = true;
+    count = count + 1;
+end
+
+% The same test applies to reordered pairs in a nonorthogonal basis.
+% A linear term above the base gives a known gradient without accepting
+% a trial point. Different block steps expose incorrect pair assignments.
+o.direction_set = [1, 1, 0; 0, 1, 1; 0, 0, 1];
+o.shrink = 0.7;
+o.grad_tol = 2;
+for algorithm = {'cbds', 'pbds', 'ds', 'grouped'}
+    o.Algorithm = algorithm{1};
+    o.alpha_init = 1;
+    if strcmp(o.Algorithm, 'grouped')
+        o = rmfield(o, 'Algorithm');
+        o.num_blocks = 2;
+        o.grouped_direction_indices = {[3, 1], 2};
+        o.alpha_init = [1; 2];
+    end
+    r = run(solver, @(x) 10 * any(x) + x(1) / 4, zeros(3, 1), o);
+    assert(r.flag == 5 && r.out.funcCount == 19 && isequal(r.out.grad_iter, 1:3));
+    assert(norm(r.out.grad_hist - repmat([1/4; 0; 0], 1, 3), 'fro') < 1e-12);
+    assert(isequal(r.out.xhist, r.points));
+    count = count + 1;
+end
 fprintf('BDS_VISIT_SCHEDULE_OK cases=%d\n',count);
 end
 

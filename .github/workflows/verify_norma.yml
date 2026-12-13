@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         matlab: [R2024b]
         with_optim_toolbox: [yes]
-        Algorithm: [cbds, ds, rbds, pads]
+        Algorithm: [cbds, ds, rbds, pbds]
         parallel: [true, false]
 
     steps:

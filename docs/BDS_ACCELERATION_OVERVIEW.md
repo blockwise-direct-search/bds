@@ -55,7 +55,11 @@ unchanged point and their actual polling steps before shrinkage. No polling
 point can have been accepted during that complete visit. Repeated visits replace
 the samples of the same block. A general basis uses the transposed linear solve.
 The reference error and consistency checks apply only when choosing the fixed
-reference. Only subsequent available estimates enter the gradient window.
+reference. With consistency checking enabled, compare only with the preceding
+available estimate at the same point: every direction pair must use exactly
+its preceding step multiplied by `shrink`. A failed check updates the comparison
+record but does not discard the estimate. An unavailable estimate leaves the
+record unchanged. Only estimates after the reference enter the gradient window.
 
 Budget and target checks occur during evaluations; basic step stopping is
 checked after block updates. An additional criterion completed on the last

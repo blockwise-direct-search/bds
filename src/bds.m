@@ -70,8 +70,8 @@ function [xopt, fopt, exitflag, output] = bds(fun, x0, options)
 %                               and otherwise shrunk if
 %                               fy + reduction_factor(2)*forcing_function(alpha) >= fbase.
 %                               These comparisons use alpha before its update. The inner
-%                               opportunistic search uses half the first coefficient to
-%                               decide when to stop polling; see inner_direct_search.m.
+%                               opportunistic search stops polling when a trial point satisfies
+%                               the same decrease test used to update the base point.
 %                               Default: [0, eps, eps]. See also forcing_function.
 %
 %   The following options are advanced options for users with specific needs.
@@ -195,9 +195,10 @@ function [xopt, fopt, exitflag, output] = bds(fun, x0, options)
 %                                                a positive scalar.
 %                                                Default: 1e3.
 %   use_gradient_reference_consistency           Whether to require agreement with the preceding
-%                                                available gradient estimate at the same point
-%                                                before fixing the gradient reference. The
-%                                                reference error check must also pass. These
+%                                                available gradient estimate at the same point.
+%                                                Each direction pair must also use its previous
+%                                                step multiplied by shrink. The reference
+%                                                error check must pass in either case. These
 %                                                checks apply only when selecting the reference.
 %                                                Default: true.
 %   grad_reference_finite_difference_error_tol   Positive tolerance calibrating the preceding
@@ -396,7 +397,8 @@ last_poll_step = nan(num_blocks, 1);
 % placeholders prevent a missing estimate from being mistaken for a small one.
 stop_state = struct('function_window', inf(1, options.func_window_size), ...
     'function_reference', nan, 'gradient_window', nan(1, options.grad_window_size), ...
-    'gradient_reference', nan, 'previous_gradient', [], 'previous_point', []);
+    'gradient_reference', nan, 'previous_gradient', [], 'previous_point', [], ...
+    'previous_steps', []);
 
 % Output histories.
 % These optional records do not control the internal histories needed above.
