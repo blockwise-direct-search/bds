@@ -163,6 +163,7 @@ try
         parfor i_problem = 1:num_problems
             problem_info = s2mpj_load(char(problem_names(i_problem)));
             p = s2mpj_wrapper(problem_info);
+            p.objective = @(x) real_objective(problem_info, x);
             for i_run = n_runs:n_runs+num_random-1
                 fprintf("%d(%d). %s\n", i_problem, i_run, p.name);
                 iseqiv(solvers, p, i_run, single_test, prec, parameters);
@@ -172,6 +173,7 @@ try
         for i_problem = 1:num_problems
             problem_info = s2mpj_load(char(problem_names(i_problem)));
             p = s2mpj_wrapper(problem_info);
+            p.objective = @(x) real_objective(problem_info, x);
             for i_run = n_runs:n_runs+num_random-1
                 fprintf("%d(%d). %s\n", i_problem, i_run, p.name);
                 iseqiv(solvers, p, i_run, single_test, prec, parameters);
@@ -190,6 +192,17 @@ cd(old_dir);
 
 if ~isempty(exception)  % Rethrow any exception caught above.
     rethrow(exception);
+end
+
+end
+
+function f = real_objective(problem, x)
+
+% Some S2MPJ functions return complex values outside their real domain.
+% Give both solvers the same real-valued objective, including at those points.
+f = problem.fun(x);
+if ~isreal(f)
+    f = inf;
 end
 
 end

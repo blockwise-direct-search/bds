@@ -130,7 +130,7 @@ verifyTrue(testcase, isnan(first.gradient_reference));
 verifyEqual(testcase, first.previous_steps, h);
 
 % A missing estimate leaves the last usable data intact. Two shrinks,
-% one mismatched pair, and a one-ulp difference all fail the step test.
+% one mismatched pair, and a difference of one rounding unit all fail.
 [missing, ~, grad] = check_additional_termination( ...
     first, x, 1, [inf; values(2:end)], h/4, eye(2), options, false, true);
 verifyEmpty(testcase, grad);
