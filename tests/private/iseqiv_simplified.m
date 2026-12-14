@@ -1,89 +1,43 @@
-function equiv = iseqiv_simplified(solvers, p, ir, single_test, prec, options)
+function [xhist, exitflag] = iseqiv_simplified(fun, x0)
+%ISEQIV_SIMPLIFIED Check cyclic BDS against the compact two-output implementation.
+%
+%   Record the calls to FUN independently of the solvers' output interfaces.
+%   Repeated evaluations and their order are part of the comparison. XHIST
+%   and EXITFLAG are returned for additional checks on the full solver.
 
-pname = p.name;
-x0 = p.x0;
-n = length(x0);
+% The compact code uses the same sufficient decrease test throughout and
+% performs no search acceleration. Its other settings match the BDS defaults.
+options.reduction_factor = [eps, eps, eps];
+options.use_search_acceleration = false;
 
-% Some randomization
-% Set seed using pname, n, and ir. We ALTER THE SEED weekly to test the solvers as much as possible.
-% N.B.: The weeknum function considers the week containing January 1 to be the first week of the
-% year, and increments the number every SUNDAY.
-if isfield(options, 'yw')
-    yw = options.yw;
-elseif isfield(options, 'seed')
-    yw = options.seed;
-else
-    yw = year_week('Asia/Shanghai');
+n = numel(x0);
+points = zeros(n, 500*n);
+values = zeros(1, 500*n);
+nf = 0;
+[xopt, fopt, exitflag, output] = bds(@record_evaluation, x0, options);
+assert(output.funcCount == nf, 'BDS:IncorrectFunctionCount', ...
+    'BDS reported %d evaluations but made %d calls.', output.funcCount, nf);
+xhist = points(:, 1:nf);
+fhist = values(1:nf);
+
+nf = 0;
+[xsimple, fsimple] = bds_simplified(@record_evaluation, x0);
+assert(nf == output.funcCount, 'BDS:SimplifiedCountMismatch', ...
+    'BDS made %d calls and simplified BDS made %d.', output.funcCount, nf);
+if ~isequaln(xhist, points(:, 1:nf)) || ~isequaln(fhist, values(1:nf))
+    for k = 1:nf
+        assert(isequaln(xhist(:, k), points(:, k)) && isequaln(fhist(k), values(k)), ...
+            'BDS:SimplifiedTraceMismatch', 'The solvers first differ at evaluation %d.', k);
+    end
 end
-fprintf('\nYW = %d\n', yw);
-rseed = max(0, min(2^32 - 1,  sum(pname) + n + ir + yw));  % A random seed defined by the current test and yw
-orig_rng_state = rng();  % Save the current random number generator settings
-rng(rseed);  % Set the random seed for reproducibility
-p.x0 = x0 + 0.5*randn(size(x0));
- 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% BEGIN: Call the solvers %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+assert(isequaln(xopt, xsimple) && isequaln(fopt, fsimple), ...
+    'BDS:SimplifiedResultMismatch', 'The solvers returned different points or values.');
 
-% Use function handle to avoid `feval`.
-solver1 = str2func(solvers{1});
-solver2 = str2func(solvers{2});
-
-% The simplified version of BDS has no configurable options; all constants are hardcoded.
-% To ensure consistency between the full version and the simplified version, pass
-% the corresponding hardcoded parameters to the full version and disable the three
-% acceleration mechanisms that are absent from bds_simplified.
-%tic;
-options_bds = struct();
-options_bds.expand = 2;
-options_bds.shrink = 0.5;
-options_bds.output_xhist = true;
-options_bds.use_productive_direction_memory = false;
-options_bds.use_iteration_pattern_step = false;
-options_bds.use_momentum_extrapolation = false;
-[x1, fx1, exitflag1, output1] = solver1(p.objective, p.x0, options_bds);
-%T = toc; fprintf('\nRunning time for %s:\t %f\n', solvers{1}, T);
-%tic;
-[x2, fx2, exitflag2, output2] = solver2(p.objective, p.x0);
-%T = toc; fprintf('\nRunning time for %s:\t %f\n', solvers{2}, T);
-
-% Restore the random number generator state
-rng(orig_rng_state);
-
-
-equiv = iseq(x1(:), fx1, exitflag1, output1, x2(:), fx2, exitflag2, output2, prec);
-
-if ~equiv
-    format long;
-    fprintf('\nnf: nf1 = %d, nf2 = %d', output1.funcCount, output2.funcCount)
-    fprintf('\nx:')
-    x1(:)'
-    x2(:)'
-    (x1(:) == x2(:))'
-    fprintf('\nf: fx1 = %.16e, fx2 = %.16e', fx1, fx2)
-    fprintf('\nexitflag: exitflag1 = %d, exitflag2 = %d', exitflag1, exitflag2)
-    if single_test && options.sequential
-        fprintf('\nThe solvers produce different results on %s at the %dth run.\n\n', pname, ir);
-        cd(options.olddir);
+    function f = record_evaluation(x)
+        nf = nf + 1;
+        points(:, nf) = x;
+        f = fun(x);
+        values(nf) = f;
     end
-    error('\nThe solvers produce different results on %s at the %dth run.\n', pname, ir);
+
 end
-
-return
-
-
-function eq = iseq(x, f, exitflag, output, xx, ff, ee, oo, prec)
-    eq = true;
-    
-    if (norm(xx-x)/(1+norm(x)) > prec || abs(ff-f)/(1+abs(f)) > prec)
-        eq = false;
-    end
-    
-    if (prec == 0 && (exitflag ~= ee|| oo.funcCount ~= output.funcCount))
-        eq = false;
-    end
-    
-    return
-
-
-
-
-

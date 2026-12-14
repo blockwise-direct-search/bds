@@ -32,6 +32,7 @@ end
 
 focused_verifiers = { ...
     @verify_bds_unknown_options, ...
+    @verify_simplified_polling, ...
     @verify_bds_mp_defaults, ...
     @verify_bds_rolling_switches, ...
     @verify_bds_visit_schedule, ...
@@ -60,6 +61,25 @@ verify_bds_acceleration();
 
 fprintf('\nBDS_REGRESSION_SUITE_OK\n');
 clear cleanup
+
+end
+
+function verify_simplified_polling()
+% Exercise the same comparison as the S2MPJ workflow without external problems.
+
+% The first trial improves the value by only 0.75*eps. The compact solver
+% must also try the opposite direction before accepting a step.
+fun = @(x) eps * (x(1)^4 - 3*x(1)^2 + 1.25*x(1));
+xhist = iseqiv_simplified(fun, 0);
+assert(isequal(xhist(:, 1:3), [0, 1, -1]));
+
+% Check both small-step termination and exhaustion of the evaluation budget.
+[xhist, exitflag] = iseqiv_simplified(@(x) 1, zeros(2, 1));
+assert(size(xhist, 2) == 81 && exitflag == 3);
+[xhist, exitflag] = iseqiv_simplified(@(x) -x(1), 0);
+assert(size(xhist, 2) == 500 && exitflag == 1);
+
+iseqiv_simplified(@(x) (x(1) + 2)^2 + (x(2) - 3)^2, zeros(2, 1));
 
 end
 

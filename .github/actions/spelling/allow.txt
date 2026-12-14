@@ -617,6 +617,7 @@ Freund
 Frobenius
 Frommer
 fsave
+fsimple
 ftarget
 ftest
 fthreshold
@@ -948,6 +949,7 @@ Korte
 Kovachki
 Kozak
 Krishnaiah
+kron
 Krylov
 ksav
 ksave
@@ -2093,6 +2095,7 @@ xoptsq
 xpatch
 Xpt  
 xshift
+xsimple
 xspace
 XTick
 xtol
